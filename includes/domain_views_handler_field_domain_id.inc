@@ -37,8 +37,9 @@ class domain_views_handler_field_domain_id extends views_handler_field {
   function options_form(&$form, &$form_state) {
     parent::options_form($form, $form_state);
 
-    // Added for backward compatibility with older versions
-    if ($this->options['link_to_domain_id'] || $this->options['link_to_sitename']) {
+    // Added for backward compatibility with older versions. These options are
+    // only set on views saved before 'link_option' replaced them.
+    if (!empty($this->options['link_to_domain_id']) || !empty($this->options['link_to_sitename'])) {
       $this->options['link_option'] = 'link_to_domain';
 
       // Unset old options
@@ -86,7 +87,9 @@ class domain_views_handler_field_domain_id extends views_handler_field {
   function render($values) {
     $domain_id = $values->{$this->field_alias};
     $domain = domain_lookup($domain_id);
-    if (empty($domain)) {
+    // domain_lookup() returns -1 when no domain matches, for example for a
+    // person with no domain assigned (NULL from the LEFT JOIN).
+    if (empty($domain) || !is_array($domain)) {
       return;
     }
 

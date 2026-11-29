@@ -138,6 +138,10 @@ function domain_views_access($domains, $strict = TRUE, $member = FALSE) {
 /**
  * Helper function to return the node grants for this user.
  *
+ * For viewing, Domain Access always grants the current domain. Modules such as
+ * Domain Strict narrow that in hook_node_grants_alter(), so the grants are
+ * altered here the same way node_access_grants() does.
+ *
  * @param $account
  *   The account object of the user requesting the View.
  * @return $grants
@@ -152,32 +156,16 @@ function domain_views_get_grants($account = NULL) {
   if (isset($grants[$account->uid])) {
     return $grants[$account->uid];
   }
-  $user_grants = domain_node_grants($account, 'view');
-  // Domain All gets in the way of normal grants.
+  $op = 'view';
+  $user_grants = domain_node_grants($account, $op);
+  // Domain All gets in the way of normal grants, so check the current domain.
   if (!empty($user_grants['domain_all'])) {
     $user_grants['domain_id'] = array($_domain['domain_id']);
-    _domain_views_alter_grants($user_grants, $account, 'view');
   }
+  // Let other modules, such as Domain Strict, alter the grants.
+  backdrop_alter('node_grants', $user_grants, $account, $op);
   $grants[$account->uid] = $user_grants;
   return $grants[$account->uid];
-}
-
-/**
- * Helper function to hook_domaingrants().
- * This should be replaced by a backdrop_alter().
- */
-function _domain_views_alter_grants(&$grants, $account, $op) {
-  static $_modules;
-  if (!isset($_modules)) {
-    $_modules = module_implements('node_grants_alter');
-  }
-  if (!empty($_modules)) {
-    foreach ($_modules as $module) {
-      // Cannot use module_invoke_all() since these are passed by reference.
-      $function = $module . '_node_grants_alter';
-      $function($grants, $account, $op);
-    }
-  }
 }
 
 /**

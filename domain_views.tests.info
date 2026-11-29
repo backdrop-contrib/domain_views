@@ -1,0 +1,11 @@
+[DomainViewsAccessTestCase]
+name = Domain Views access plugin
+description = Test the Domain access plugin for Views, including strict access with Domain Strict.
+group = Domain Views
+file = tests/domain_views.test
+
+[DomainViewsCacheTestCase]
+name = Domain Views per-domain cache
+description = Test the Time-based Per Domain cache plugin.
+group = Domain Views
+file = tests/domain_views.test

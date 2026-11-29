@@ -16,83 +16,24 @@
  * Cache plugin that provides caching on a per domain basis.
  */
 class domain_views_plugin_cache_time extends views_plugin_cache_time {
+
+  /**
+   * Overrides views_plugin_cache_time::summary_title().
+   */
   function summary_title() {
-    // Return a sumary title for the views admin screen (ex. 1 min/1min (Per Domain)).
-    return format_interval($this->options['results_lifespan'], 1) . '/' . format_interval($this->options['output_lifespan'], 1) . ' (Per Domain)';
+    return t('@summary (Per Domain)', array('@summary' => parent::summary_title()));
   }
 
-  function get_results_key() {
-    /**
-     * Create an md5 hashed key including the current domain
-     * to use as the cache key for caching the views results.
-     */
-    global $user;
-    global $_domain;
-
-    if (!isset($this->_results_key)) {
-      // The query data passed to $build_info is not a string, as Views
-      // expects. Since we are a node access module, the query data is still
-      // a raw query object, which we must inspect. Views includes a timestamp
-      // on the query which breaks cache key handling.
-      // See http://drupal.org/node/1705168
-      $args = array();
-      $build_info = $this->view->build_info;
-      foreach ($build_info as $key => $value) {
-        if ($value instanceof SelectQueryInterface && isset($value->alterMetaData['views_substitutions'])) {
-          foreach ($value->alterTags as $key => $data) {
-            $args['alterTags'][$key] = $data;
-          }
-          foreach ($value->alterMetaData['views_substitutions'] as $key => $data) {
-            if ($key != '***CURRENT_TIME***') {
-              $args['alterMetaData']['views_substitutions'][$key] = $data;
-            }
-          }
-        }
-        // Include the non-query information.
-        else {
-          $args[$key] = $value;
-        }
-      }
-      $key_data = array(
-        'build_info' => $args,
-        'roles' => array_keys($user->roles),
-        'super-user' => $user->uid == 1, // Special caching for super user.
-        'language' => $GLOBALS['language'],
-        'domain' => $_domain['domain_id'], // Adding current domain to key data.
-      );
-      foreach (array('exposed_info', 'page', 'sort', 'order') as $key) {
-        if (isset($_GET[$key])) {
-          $key_data[$key] = $_GET[$key];
-        }
-      }
-      // Set the results key.
-      $this->_results_key = $this->view->name . ':' . $this->display->id . ':results:' . md5(serialize($key_data));
-    }
-
-    return $this->_results_key;
+  /**
+   * Overrides views_plugin_cache::get_cache_key().
+   *
+   * Core builds both the results and the output cache keys from this data.
+   * Adding the current domain gives each domain its own cache entries.
+   */
+  public function get_cache_key($key_data = array()) {
+    $domain = domain_get_domain();
+    $key_data['domain'] = isset($domain['domain_id']) ? $domain['domain_id'] : NULL;
+    return parent::get_cache_key($key_data);
   }
 
-  function get_output_key() {
-    /**
-     * Create an md5 hashed key including the current domain
-     * to use as the cache key for caching the views output.
-     */
-    global $user;
-    global $_domain;
-
-    if (!isset($this->_output_key)) {
-      $key_data = array(
-        'result' => $this->view->result,
-        'roles' => array_keys($user->roles),
-        'super-user' => $user->uid == 1, // Special caching for super user.
-        'theme' => $GLOBALS['theme'],
-        'language' => $GLOBALS['language'],
-        'domain' => $_domain['domain_id'], // Adding current domain to key data.
-      );
-      // Match the results key.
-      $this->_output_key = $this->view->name . ':' . $this->display->id . ':output:' . md5(serialize($key_data));
-    }
-
-    return $this->_output_key;
-  }
 }

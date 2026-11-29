@@ -3,6 +3,8 @@ description = Provides Views integration for the Domain Access module.
 package = Domain Access
 dependencies[] = domain
 dependencies[] = views
+; views_plugin_cache::get_cache_key() was added in Backdrop 1.22.0.
+dependencies[] = system (>= 1.22.0)
 backdrop = 1.x
 type = module
 ; Includes

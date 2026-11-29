@@ -45,7 +45,8 @@ class domain_views_handler_field_domain_subdomain extends views_handler_field {
     }
     $domain_id = $values->{$this->aliases['domain_id']};
     $domain = domain_lookup($domain_id);
-    if (empty($domain)) {
+    // domain_lookup() returns -1 when no domain matches.
+    if (empty($domain) || !is_array($domain)) {
       return;
     }
     $path = $domain['path'];

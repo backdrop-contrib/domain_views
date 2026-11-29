@@ -1,0 +1,219 @@
+<?php
+/**
+ * @file
+ * Tests for Domain Views.
+ */
+
+// The base class for Domain Access tests isn't listed in domain.tests.info,
+// so it isn't autoloaded.
+require_once BACKDROP_ROOT . '/' . backdrop_get_path('module', 'domain') . '/tests/domain.test';
+
+/**
+ * Base class for Domain Views tests.
+ */
+abstract class DomainViewsTestCase extends DomainTestCase {
+
+  /**
+   * Domains created in setUp(), keyed by subdomain prefix.
+   *
+   * @var array
+   */
+  protected $domains = array();
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setUp($list = array()) {
+    parent::setUp(array_merge(array('views', 'domain_views'), $list));
+    // In this process, Views built its lists of modules, hooks, plugins and
+    // data while the modules above were still being enabled, before
+    // domain_views.views.inc was loaded. Load the .views.inc files, then
+    // rebuild those lists so this module's plugins and data are found.
+    views_include_handlers(TRUE);
+    module_implements_reset();
+    views_fetch_plugin_data(NULL, NULL, TRUE);
+    views_fetch_data(NULL, TRUE, TRUE);
+    views_invalidate_cache();
+    $this->domains = $this->domainCreateDomains(array('one'));
+  }
+
+  /**
+   * Creates and saves a node view with a page display.
+   *
+   * @param string $name
+   *   The machine name of the view.
+   * @param string $path
+   *   The path of the page display.
+   * @param array $display_options
+   *   Display options for the default display, such as 'access' or 'cache'.
+   */
+  protected function domainViewsCreateView($name, $path, array $display_options) {
+    $view = new view();
+    $view->name = $name;
+    $view->human_name = $name;
+    $view->base_table = 'node';
+    $default = $view->new_display('default', 'Default', 'default');
+    $default->display->display_options['fields']['title'] = array(
+      'id' => 'title',
+      'table' => 'node',
+      'field' => 'title',
+    );
+    foreach ($display_options as $key => $value) {
+      $default->display->display_options[$key] = $value;
+    }
+    $page = $view->new_display('page', 'Page', 'page');
+    $page->display->display_options['path'] = $path;
+    $view->save();
+    menu_rebuild();
+  }
+
+  /**
+   * Assigns an account to domains, replacing its current assignments.
+   *
+   * @param object $account
+   *   The account to assign.
+   * @param array $domain_ids
+   *   The domain IDs to assign the account to.
+   */
+  protected function domainViewsAssignDomains($account, array $domain_ids) {
+    db_delete('domain_editor')
+      ->condition('uid', $account->uid)
+      ->execute();
+    foreach ($domain_ids as $domain_id) {
+      db_insert('domain_editor')
+        ->fields(array('uid' => $account->uid, 'domain_id' => $domain_id))
+        ->execute();
+    }
+  }
+
+}
+
+/**
+ * Tests the Domain access plugin for Views.
+ */
+class DomainViewsAccessTestCase extends DomainViewsTestCase {
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setUp($list = array()) {
+    parent::setUp(array_merge(array('domain_strict'), $list));
+  }
+
+  /**
+   * Tests access by domain, with and without strict access control.
+   */
+  public function testDomainAccess() {
+    $default = domain_default(TRUE);
+    $default_id = $default['domain_id'];
+    $one_id = $this->domains['one']['domain_id'];
+
+    // Views merges saved array options into their defaults, and the default
+    // for 'domains' is the default domain. Like the checkboxes in the UI,
+    // list unselected domains with a value of 0 so they stay unselected.
+    // A view available only on another domain.
+    $this->domainViewsCreateView('domain_views_other', 'domain-views-other', array(
+      'access' => array(
+        'type' => 'domain',
+        'domains' => array($default_id => 0, $one_id => $one_id),
+        'domain_strict' => FALSE,
+        'domain_member' => FALSE,
+      ),
+    ));
+    // A view available on the default domain, with strict access control.
+    $this->domainViewsCreateView('domain_views_strict', 'domain-views-strict', array(
+      'access' => array(
+        'type' => 'domain',
+        'domains' => array($default_id => $default_id, $one_id => 0),
+        'domain_strict' => TRUE,
+        'domain_member' => FALSE,
+      ),
+    ));
+
+    $member = $this->backdropCreateUser(array('access content'));
+    $this->domainViewsAssignDomains($member, array($default_id));
+    $non_member = $this->backdropCreateUser(array('access content'));
+    $this->domainViewsAssignDomains($non_member, array($one_id));
+
+    // The tests run on the default domain.
+    $this->backdropLogin($member);
+    $this->backdropGet('domain-views-other');
+    $this->assertResponse(403, 'A view limited to another domain is denied on the default domain.');
+    $this->backdropGet('domain-views-strict');
+    $this->assertResponse(200, 'A member of the default domain can see a strict view on it.');
+
+    // Domain Strict only grants the domains a person is assigned to, so strict
+    // access control must deny someone who isn't a member of this domain.
+    $this->backdropLogin($non_member);
+    $this->backdropGet('domain-views-strict');
+    $this->assertResponse(403, 'A person not assigned to the default domain is denied a strict view on it.');
+  }
+
+}
+
+/**
+ * Tests the Time-based Per Domain cache plugin.
+ */
+class DomainViewsCacheTestCase extends DomainViewsTestCase {
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setUp($list = array()) {
+    parent::setUp(array_merge(array('views_ui'), $list));
+    // A custom lifespan is stored as the string 'custom', with the number of
+    // seconds in a separate option.
+    $this->domainViewsCreateView('domain_views_cache', 'domain-views-cache', array(
+      'cache' => array(
+        'type' => 'time_per_domain',
+        'results_lifespan' => 'custom',
+        'results_lifespan_custom' => 60,
+        'output_lifespan' => 'custom',
+        'output_lifespan_custom' => 60,
+      ),
+    ));
+  }
+
+  /**
+   * Returns the results cache key for the test view's page display.
+   */
+  protected function domainViewsResultsKey() {
+    $view = views_get_view('domain_views_cache', TRUE);
+    $view->set_display('page');
+    $view->build();
+    $key = $view->display_handler->get_plugin('cache')->get_results_key();
+    $view->destroy();
+    return $key;
+  }
+
+  /**
+   * Tests the plugin's summary with a custom lifespan.
+   */
+  public function testCustomLifespanSummary() {
+    $admin = $this->backdropCreateUser(array('administer views', 'access content'));
+    $this->backdropLogin($admin);
+    $this->backdropGet('admin/structure/views/view/domain_views_cache');
+    $this->assertResponse(200, 'The view edit page loads with a custom cache lifespan.');
+    $this->assertText('1 min/1 min (Per Domain)', 'The cache summary shows the custom lifespan.');
+  }
+
+  /**
+   * Tests that the results cache key depends on the domain and the request.
+   */
+  public function testCacheKeys() {
+    $default_key = $this->domainViewsResultsKey();
+
+    $GLOBALS['_domain'] = $this->domains['one'];
+    $other_key = $this->domainViewsResultsKey();
+    $GLOBALS['_domain'] = domain_default(TRUE);
+    $this->assertNotEqual($default_key, $other_key, 'Each domain gets its own results cache key.');
+    $this->assertEqual($default_key, $this->domainViewsResultsKey(), 'The results cache key is stable on the same domain.');
+
+    // Core adds items_per_page and offset to the key; they used to be lost.
+    $_GET['items_per_page'] = 5;
+    $items_key = $this->domainViewsResultsKey();
+    unset($_GET['items_per_page']);
+    $this->assertNotEqual($default_key, $items_key, 'The results cache key changes with items per page.');
+  }
+
+}

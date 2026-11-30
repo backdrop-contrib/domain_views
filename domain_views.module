@@ -94,12 +94,16 @@ function theme_domain_views_view_multiple_field($items, $field, $values) {
  *   Boolean value indicating if strict rules should be applied.
  * @param $member
  *   Boolean value indicating if membership rules should be applied.
+ * @param $account
+ *   (optional) The account to check. Defaults to the current person.
  * @return
  *   Boolean TRUE or FALSE.
  */
-function domain_views_access($domains, $strict = TRUE, $member = FALSE) {
+function domain_views_access($domains, $strict = TRUE, $member = FALSE, $account = NULL) {
   global $_domain, $user;
-  $account = $user;
+  if (empty($account)) {
+    $account = $user;
+  }
   $check = FALSE;
   // Apply membership rules?
   if ($member) {
@@ -112,7 +116,7 @@ function domain_views_access($domains, $strict = TRUE, $member = FALSE) {
   }
   // Apply strict rules? These are harsher than membership and get applied last.
   if ($strict) {
-    $grants = domain_views_get_grants();
+    $grants = domain_views_get_grants($account);
     $check = TRUE;
   }
   // If no grants, stop.

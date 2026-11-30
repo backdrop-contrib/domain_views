@@ -209,6 +209,112 @@ class DomainViewsAccessTestCase extends DomainViewsTestCase {
     $this->assertResponse(403, 'A person not assigned to the default domain is denied a strict view on it.');
   }
 
+  /**
+   * Tests that access is checked for the account Views passes in.
+   */
+  public function testAccessForAccount() {
+    $default = domain_default(TRUE);
+    $default_id = $default['domain_id'];
+    $one_id = $this->domains['one']['domain_id'];
+    $this->domainViewsCreateView('domain_views_strict', 'domain-views-strict', array(
+      'access' => array(
+        'type' => 'domain',
+        'domains' => array($default_id => $default_id, $one_id => 0),
+        'domain_strict' => TRUE,
+        'domain_member' => FALSE,
+      ),
+    ));
+    $member = $this->backdropCreateUser(array('access content'));
+    $this->domainViewsAssignDomains($member, array($default_id));
+    $non_member = $this->backdropCreateUser(array('access content'));
+    $this->domainViewsAssignDomains($non_member, array($one_id));
+
+    // Make each account the current person while checking the other one, so
+    // the result must come from the account passed in.
+    $original_user = $GLOBALS['user'];
+    $GLOBALS['user'] = $member;
+    $view = views_get_view('domain_views_strict', TRUE);
+    $non_member_access = $view->access('page', $non_member);
+    $GLOBALS['user'] = $non_member;
+    $view = views_get_view('domain_views_strict', TRUE);
+    $member_access = $view->access('page', $member);
+    $GLOBALS['user'] = $original_user;
+
+    $this->assertFalse($non_member_access, 'Access is denied for a non-member account, even when the current person is a member.');
+    $this->assertTrue($member_access, 'Access is granted for a member account, even when the current person is not a member.');
+  }
+
+}
+
+/**
+ * Tests the Domain ID field.
+ */
+class DomainViewsFieldDomainIdTestCase extends DomainViewsTestCase {
+
+  /**
+   * Tests the field on {domain_access} reached through a relationship.
+   */
+  public function testThroughRelationship() {
+    $one_id = $this->domains['one']['domain_id'];
+    $author = $this->backdropCreateUser(array('access content'));
+    $node = $this->backdropCreateNode(array(
+      'type' => 'page',
+      'uid' => $author->uid,
+      'domains' => array($one_id => $one_id),
+      'domain_site' => 0,
+    ));
+
+    // A view of people, with their content and its domain.
+    $view = new view();
+    $view->name = 'domain_views_people';
+    $view->base_table = 'users';
+    $display = $view->new_display('default', 'Default', 'default');
+    $display->display->display_options['query'] = $this->domainViewsNoNodeAccess();
+    $display->display->display_options['pager'] = array('type' => 'none', 'options' => array('offset' => 0));
+    $display->display->display_options['relationships']['uid'] = array(
+      'id' => 'uid',
+      'table' => 'users',
+      'field' => 'uid',
+      'required' => TRUE,
+    );
+    $display->display->display_options['fields']['uid'] = array(
+      'id' => 'uid',
+      'table' => 'users',
+      'field' => 'uid',
+    );
+    $display->display->display_options['fields']['gid'] = array(
+      'id' => 'gid',
+      'table' => 'domain_access',
+      'field' => 'gid',
+      'relationship' => 'uid',
+      'display_method' => 'sitename',
+    );
+    $view->set_display('default');
+    // In preview mode, Views reports a failed query as an error message.
+    $view->live_preview = TRUE;
+    $view->pre_execute();
+    $view->execute();
+    $errors = backdrop_get_messages('error');
+
+    // Other content (created by the parent class) has other authors.
+    $rows = array();
+    foreach ($view->result as $row) {
+      if ($view->field['uid']->get_value($row) == $author->uid) {
+        $rows[] = $row;
+      }
+    }
+    $this->assertTrue(empty($errors), 'The view query runs without errors.');
+    if ($errors) {
+      $this->verbose(print_r($errors, TRUE));
+    }
+    $this->assertEqual(count($rows), 1, 'The view lists the author once.');
+    if ($rows) {
+      $this->assertEqual($view->field['gid']->get_value($rows[0]), $one_id, 'The field gets the domain ID of the content.');
+      $this->assertEqual($view->field['gid']->render($rows[0]), 'one', 'The field shows the site name of the content\'s domain.');
+    }
+    $view->destroy();
+  }
+
 }
 
 /**

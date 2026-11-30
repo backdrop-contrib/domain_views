@@ -157,7 +157,7 @@ class DomainViewsAccessTestCase extends DomainViewsTestCase {
    * {@inheritdoc}
    */
   public function setUp($list = array()) {
-    parent::setUp(array_merge(array('domain_strict'), $list));
+    parent::setUp(array_merge(array('domain_strict', 'views_ui'), $list));
   }
 
   /**
@@ -168,9 +168,7 @@ class DomainViewsAccessTestCase extends DomainViewsTestCase {
     $default_id = $default['domain_id'];
     $one_id = $this->domains['one']['domain_id'];
 
-    // Views merges saved array options into their defaults, and the default
-    // for 'domains' is the default domain. Like the checkboxes in the UI,
-    // list unselected domains with a value of 0 so they stay unselected.
+    // Like the checkboxes in the UI, list unselected domains with a value of 0.
     // A view available only on another domain.
     $this->domainViewsCreateView('domain_views_other', 'domain-views-other', array(
       'access' => array(
@@ -242,6 +240,87 @@ class DomainViewsAccessTestCase extends DomainViewsTestCase {
 
     $this->assertFalse($non_member_access, 'Access is denied for a non-member account, even when the current person is a member.');
     $this->assertTrue($member_access, 'Access is granted for a member account, even when the current person is not a member.');
+  }
+
+  /**
+   * Saves the Domain access options of a test view through the Views UI.
+   *
+   * @param string $name
+   *   The machine name of the view.
+   * @param array $edit
+   *   The values to post to the access options form.
+   */
+  protected function domainViewsSaveAccessOptions($name, array $edit) {
+    $admin = $this->backdropCreateUser(array('administer views', 'access content'));
+    $this->backdropLogin($admin);
+    $this->backdropPost("admin/structure/views/nojs/display/$name/default/access_options", $edit, t('Apply'));
+    $this->backdropPost("admin/structure/views/view/$name", array(), t('Save'));
+  }
+
+  /**
+   * Tests that unchecked strict and membership options stay off.
+   *
+   * Options saved through the Views UI are integers. Views treats integer
+   * access arguments of page displays as path positions, so 0 became the
+   * first part of the path and turned both options on.
+   */
+  public function testUiUncheckedOptions() {
+    $default = domain_default(TRUE);
+    $default_id = $default['domain_id'];
+    $one_id = $this->domains['one']['domain_id'];
+    $this->domainViewsCreateView('domain_views_ui', 'domain-views-ui', array(
+      'access' => array(
+        'type' => 'domain',
+        'domains' => array($default_id => 0, $one_id => $one_id),
+        'domain_strict' => TRUE,
+        'domain_member' => TRUE,
+      ),
+    ));
+    $this->domainViewsSaveAccessOptions('domain_views_ui', array(
+      "access_options[domains][$default_id]" => TRUE,
+      "access_options[domains][$one_id]" => FALSE,
+      'access_options[domain_strict]' => FALSE,
+      'access_options[domain_member]' => FALSE,
+    ));
+
+    // This person isn't assigned to any domain.
+    $person = $this->backdropCreateUser(array('access content'));
+    $this->backdropLogin($person);
+    $this->backdropGet('domain-views-ui');
+    $this->assertResponse(200, 'Without strict or membership rules, a view on the default domain is available to someone not assigned to it.');
+  }
+
+  /**
+   * Tests domains chosen in the Views UI with the select list format.
+   *
+   * A multiple select list submits only the selected domains, unlike
+   * checkboxes, which also submit the unselected ones as 0. Views merges
+   * saved array options into their defaults, so the default domain must not
+   * be a default of the 'domains' option.
+   */
+  public function testSelectListFormat() {
+    config_set('domain.settings', 'domain_select_format', 1);
+    $default = domain_default(TRUE);
+    $default_id = $default['domain_id'];
+    $one_id = $this->domains['one']['domain_id'];
+    $this->domainViewsCreateView('domain_views_select', 'domain-views-select', array(
+      'access' => array(
+        'type' => 'domain',
+        'domains' => array($default_id => $default_id, $one_id => 0),
+        'domain_strict' => FALSE,
+        'domain_member' => FALSE,
+      ),
+    ));
+
+    // Limit the view to the other domain only.
+    $this->domainViewsSaveAccessOptions('domain_views_select', array(
+      'access_options[domains][]' => array($one_id),
+    ));
+
+    $person = $this->backdropCreateUser(array('access content'));
+    $this->backdropLogin($person);
+    $this->backdropGet('domain-views-select');
+    $this->assertResponse(403, 'A view limited to another domain in a select list is denied on the default domain.');
   }
 
 }

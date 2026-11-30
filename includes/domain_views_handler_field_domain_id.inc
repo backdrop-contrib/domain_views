@@ -12,20 +12,9 @@
  * @ingroup domain_views
  */
 class domain_views_handler_field_domain_id extends views_handler_field {
-  /**
-   * Constructor to provide additional field to add.
-   */
-  function construct() {
-    parent::construct();
-    $this->additional_fields['domain_id'] = 'domain_id';
-  }
 
   function option_definition() {
     $options = parent::option_definition();
-    $options['link_to_default_domain'] = array('default' => FALSE);
-    $options['link_to_original_domain'] = array('default' => FALSE);
-    $options['list_all_domains'] = array('default' => FALSE);
-
     $options['display_method'] = array('default' => 'domain_id');
     $options['link_option'] = array('default' => 'none');
     return $options;
@@ -76,14 +65,13 @@ class domain_views_handler_field_domain_id extends views_handler_field {
   }
 
 
-  function query() {
-    parent::query();
-    // The {domain_access} table uses GID instead of DOMAIN_ID.
-    if (isset($this->query->fields['domain_access_gid'])) {
-      $this->query->fields['domain_access_domain_id']['field'] = 'gid';
-    }
-  }
-
+  /**
+   * Overrides views_handler_field::render().
+   *
+   * The field's own column holds the domain ID on every table that uses this
+   * handler ({domain}.domain_id, {domain_editor}.domain_id and
+   * {domain_access}.gid), so no additional fields are needed.
+   */
   function render($values) {
     $domain_id = $values->{$this->field_alias};
     $domain = domain_lookup($domain_id);

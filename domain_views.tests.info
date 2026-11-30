@@ -16,6 +16,12 @@ description = Test the "Available on current domain" filter and field.
 group = Domain Views
 file = tests/domain_views.test
 
+[DomainViewsFieldDomainIdTestCase]
+name = Domain Views domain ID field
+description = Test the Domain ID field, including through a relationship.
+group = Domain Views
+file = tests/domain_views.test
+
 [DomainViewsArgumentTestCase]
 name = Domain Views domain ID argument
 description = Test summary links and site name escaping for the Domain ID contextual filter.

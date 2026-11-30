@@ -11,7 +11,7 @@
  */
 class domain_views_plugin_access extends views_plugin_access {
   function access($account) {
-    return domain_views_access(array_filter($this->options['domains']), $this->options['domain_strict'], $this->options['domain_member']);
+    return domain_views_access(array_filter($this->options['domains']), $this->options['domain_strict'], $this->options['domain_member'], $account);
   }
 
   function get_access_callback() {

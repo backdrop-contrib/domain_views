@@ -9,3 +9,15 @@ name = Domain Views per-domain cache
 description = Test the Time-based Per Domain cache plugin.
 group = Domain Views
 file = tests/domain_views.test
+
+[DomainViewsAvailableTestCase]
+name = Domain Views available on current domain
+description = Test the "Available on current domain" filter and field.
+group = Domain Views
+file = tests/domain_views.test
+
+[DomainViewsArgumentTestCase]
+name = Domain Views domain ID argument
+description = Test summary links and site name escaping for the Domain ID contextual filter.
+group = Domain Views
+file = tests/domain_views.test

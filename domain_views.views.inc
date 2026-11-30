@@ -274,7 +274,7 @@ function domain_views_views_data() {
     'help' => t('Filters out nodes not available on current domain (published to current domain or all affiliates)'),
     'field' => array(
       'field' => 'gid',
-      'handler' => 'views_handler_field_boolean',
+      'handler' => 'domain_views_handler_field_domain_access_current_all',
       'click sortable' => TRUE,
     ),
     'filter' => array(

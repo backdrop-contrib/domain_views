@@ -38,16 +38,18 @@ abstract class DomainViewsTestCase extends DomainTestCase {
   }
 
   /**
-   * Creates and saves a node view with a page display.
+   * Builds a node view with a title field, without saving it.
    *
    * @param string $name
    *   The machine name of the view.
-   * @param string $path
-   *   The path of the page display.
    * @param array $display_options
    *   Display options for the default display, such as 'access' or 'cache'.
+   *   'fields' are added after the title field.
+   *
+   * @return view
+   *   The view.
    */
-  protected function domainViewsCreateView($name, $path, array $display_options) {
+  protected function domainViewsNewView($name, array $display_options) {
     $view = new view();
     $view->name = $name;
     $view->human_name = $name;
@@ -58,13 +60,71 @@ abstract class DomainViewsTestCase extends DomainTestCase {
       'table' => 'node',
       'field' => 'title',
     );
+    if (isset($display_options['fields'])) {
+      $default->display->display_options['fields'] += $display_options['fields'];
+      unset($display_options['fields']);
+    }
     foreach ($display_options as $key => $value) {
       $default->display->display_options[$key] = $value;
     }
+    return $view;
+  }
+
+  /**
+   * Creates and saves a node view with a page display.
+   *
+   * @param string $name
+   *   The machine name of the view.
+   * @param string $path
+   *   The path of the page display.
+   * @param array $display_options
+   *   Display options for the default display, such as 'access' or 'cache'.
+   */
+  protected function domainViewsCreateView($name, $path, array $display_options) {
+    $view = $this->domainViewsNewView($name, $display_options);
     $page = $view->new_display('page', 'Page', 'page');
     $page->display->display_options['path'] = $path;
     $view->save();
     menu_rebuild();
+  }
+
+  /**
+   * Creates a page assigned to domains.
+   *
+   * @param string $title
+   *   The node title.
+   * @param array $domain_ids
+   *   The domain IDs to assign the node to.
+   * @param bool $all_affiliates
+   *   Whether to send the node to all affiliates.
+   *
+   * @return int
+   *   The node ID.
+   */
+  protected function domainViewsCreateNode($title, array $domain_ids, $all_affiliates = FALSE) {
+    $node = $this->backdropCreateNode(array(
+      'type' => 'page',
+      'title' => $title,
+      'domains' => backdrop_map_assoc($domain_ids),
+      'domain_site' => $all_affiliates ? 1 : 0,
+    ));
+    return $node->nid;
+  }
+
+  /**
+   * Query options that turn off node access checks for a test view.
+   *
+   * Node access hides content on other domains; the tests check the Views
+   * handlers, not node access.
+   *
+   * @return array
+   *   The 'query' display option.
+   */
+  protected function domainViewsNoNodeAccess() {
+    return array(
+      'type' => 'views_query',
+      'options' => array('disable_sql_rewrite' => TRUE),
+    );
   }
 
   /**
@@ -214,6 +274,187 @@ class DomainViewsCacheTestCase extends DomainViewsTestCase {
     $items_key = $this->domainViewsResultsKey();
     unset($_GET['items_per_page']);
     $this->assertNotEqual($default_key, $items_key, 'The results cache key changes with items per page.');
+  }
+
+}
+
+/**
+ * Tests the "Available on current domain" filter and field.
+ */
+class DomainViewsAvailableTestCase extends DomainViewsTestCase {
+
+  /**
+   * Node IDs of the test content, keyed by title.
+   *
+   * @var array
+   */
+  protected $nids = array();
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setUp($list = array()) {
+    parent::setUp($list);
+    $default = domain_default(TRUE);
+    $default_id = $default['domain_id'];
+    $one_id = $this->domains['one']['domain_id'];
+    $this->nids['default'] = $this->domainViewsCreateNode('default', array($default_id));
+    $this->nids['one'] = $this->domainViewsCreateNode('one', array($one_id));
+    $this->nids['one_all'] = $this->domainViewsCreateNode('one_all', array($one_id), TRUE);
+    $this->nids['both'] = $this->domainViewsCreateNode('both', array($default_id, $one_id));
+    // Unpublished content is still on its domain.
+    $this->nids['unpublished'] = $this->domainViewsCreateNode('unpublished', array($default_id));
+    $node = node_load($this->nids['unpublished'], NULL, TRUE);
+    $node->status = 0;
+    $node->save();
+  }
+
+  /**
+   * Runs a view and returns the titles of the test content it lists.
+   *
+   * @param array $display_options
+   *   Display options for the view: 'filters' and/or 'fields'.
+   * @param string $field
+   *   (optional) A field ID. When given, the titles are keys and the field's
+   *   raw values are the values.
+   *
+   * @return array
+   *   The titles of the test content, sorted, once for each result row.
+   */
+  protected function domainViewsAvailableResults(array $display_options, $field = NULL) {
+    $display_options['query'] = $this->domainViewsNoNodeAccess();
+    // The parent class creates content too; list everything on one page.
+    $display_options['pager'] = array('type' => 'none', 'options' => array('offset' => 0));
+    $view = $this->domainViewsNewView('domain_views_available', $display_options);
+    $view->set_display('default');
+    $view->pre_execute();
+    $view->execute();
+    $titles = array_flip($this->nids);
+    $results = array();
+    foreach ($view->result as $row) {
+      if (!isset($titles[$row->nid])) {
+        // Content created by the parent class.
+        continue;
+      }
+      if ($field) {
+        $results[$titles[$row->nid]] = $view->field[$field]->get_value($row);
+      }
+      else {
+        $results[] = $titles[$row->nid];
+      }
+    }
+    $view->destroy();
+    $field ? ksort($results) : sort($results);
+    return $results;
+  }
+
+  /**
+   * Returns the filter display option for a given value.
+   *
+   * @param int $value
+   *   1 for "Yes", 0 for "No".
+   *
+   * @return array
+   *   The 'filters' display option.
+   */
+  protected function domainViewsAvailableFilter($value) {
+    return array(
+      'filters' => array(
+        'current_all' => array(
+          'id' => 'current_all',
+          'table' => 'domain_access',
+          'field' => 'current_all',
+          'value' => $value,
+        ),
+      ),
+    );
+  }
+
+  /**
+   * Tests the filter on the default domain and on another domain.
+   */
+  public function testFilter() {
+    // Content sent to all affiliates is available everywhere; content on two
+    // domains is listed once.
+    $this->assertEqual($this->domainViewsAvailableResults($this->domainViewsAvailableFilter(1)), array('both', 'default', 'one_all', 'unpublished'), 'On the default domain, "Yes" lists its content and content sent to all affiliates, once each.');
+    $this->assertEqual($this->domainViewsAvailableResults($this->domainViewsAvailableFilter(0)), array('one'), 'On the default domain, "No" lists only content that is not available on it.');
+
+    $GLOBALS['_domain'] = $this->domains['one'];
+    $yes = $this->domainViewsAvailableResults($this->domainViewsAvailableFilter(1));
+    $no = $this->domainViewsAvailableResults($this->domainViewsAvailableFilter(0));
+    $GLOBALS['_domain'] = domain_default(TRUE);
+    $this->assertEqual($yes, array('both', 'one', 'one_all'), 'On another domain, "Yes" lists its content and content sent to all affiliates.');
+    $this->assertEqual($no, array('default', 'unpublished'), 'On another domain, "No" lists only content that is not available on it.');
+  }
+
+  /**
+   * Tests the field on the default domain.
+   */
+  public function testField() {
+    $results = $this->domainViewsAvailableResults(array(
+      'fields' => array(
+        'current_all' => array(
+          'id' => 'current_all',
+          'table' => 'domain_access',
+          'field' => 'current_all',
+        ),
+      ),
+    ), 'current_all');
+    $expected = array(
+      'both' => 1,
+      'default' => 1,
+      'one' => 0,
+      'one_all' => 1,
+      'unpublished' => 1,
+    );
+    $this->assertEqual($results, $expected, 'The field shows whether each piece of content is available on the current domain.');
+  }
+
+}
+
+/**
+ * Tests the Domain ID contextual filter (argument).
+ */
+class DomainViewsArgumentTestCase extends DomainViewsTestCase {
+
+  /**
+   * Tests summary links and escaping of site names.
+   */
+  public function testSummary() {
+    $one_id = $this->domains['one']['domain_id'];
+    // A site name with markup, to check that it is escaped.
+    db_update('domain')
+      ->fields(array('sitename' => 'One & <em>Two</em>'))
+      ->condition('domain_id', $one_id)
+      ->execute();
+    $this->domainViewsCreateNode('Content on one', array($one_id));
+
+    $this->domainViewsCreateView('domain_views_argument', 'domain-views-argument', array(
+      'query' => $this->domainViewsNoNodeAccess(),
+      'arguments' => array(
+        'gid' => array(
+          'id' => 'gid',
+          'table' => 'domain_access',
+          'field' => 'gid',
+          'default_action' => 'summary',
+          'summary' => array(
+            'format' => 'default_summary',
+            'number_of_records' => 0,
+          ),
+          'title_enable' => TRUE,
+          'title' => '%1',
+        ),
+      ),
+    ));
+
+    $this->backdropGet('domain-views-argument');
+    $this->assertLinkByHref('domain-views-argument/' . $one_id, 0, 'The summary links to the domain ID.');
+    $this->assertRaw('One &amp; &lt;em&gt;Two&lt;/em&gt;', 'The site name is escaped in the summary.');
+    $this->assertNoRaw('<em>Two</em>', 'No markup from the site name in the summary.');
+
+    $this->backdropGet('domain-views-argument/' . $one_id);
+    $this->assertText('Content on one', 'The domain ID shows the content on that domain.');
+    $this->assertNoRaw('<em>Two</em>', 'No markup from the site name in the page title.');
   }
 
 }

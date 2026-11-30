@@ -19,70 +19,7 @@
  * Implements hook_views_api().
  */
 function domain_views_views_api() {
-  return array('api' => 2.0);
-}
-
-/**
- * Provides a switch fo 7.x.2 / 7.x.3 compatibility.
- */
-function domain_views_api_version() {
-  if (function_exists('domain_api_version')) {
-    return domain_api_version();
-  }
-  return 2;
-}
-
-/**
- * Implements hook_ctools_plugin_api().
- */
-function domain_views_ctools_plugin_api($module, $api) {
-  if ($module == 'views_ui') {
-    return array('version' => 2);
-  }
-}
-
-/**
- * Implements hook_ctools_plugin_directory().
- */
-function domain_views_ctools_plugin_directory($module, $plugin) {
-  // Only supported by Domain Access 7.x.3
-  if (domain_views_api_version() > 2 && $module == 'views_ui' && !empty($plugin)) {
-    return "plugins/$plugin";
-  }
-}
-
-/**
- * Implements hook_theme().
- */
-function domain_views_theme() {
-  return array(
-    'domain_views_view_multiple_field' => array(
-      'variables' => array('items' => NULL, 'field' => NULL, 'values' => NULL),
-    ),
-  );
-}
-
-/**
- * Theme multiple field output.
- *
- * Note that we only use $items in the default, but other themes might
- * wish to leverage the extra data.
- *
- * @param $items
- *   An array of output strings, as defined by the view field definition.
- * @param $field
- *   A string representing the name of the field being displayed.
- * @param $values
- *   An object containing the prepared views data, before it was altered by our handler.
- * @return
- *   Themed HTML output.
- */
-function theme_domain_views_view_multiple_field($items, $field, $values) {
-  $output = '';
-  foreach ($items as $item) {
-    $output .= '<div class="field-item">' . $item . '</div>';
-  }
-  return $output;
+  return array('api' => '3.0');
 }
 
 /**
@@ -108,10 +45,6 @@ function domain_views_access($domains, $strict = TRUE, $member = FALSE, $account
   // Apply membership rules?
   if ($member) {
     $grants['domain_id'] = domain_get_user_domains($account);
-    if (isset($grants['domain_id'][-1])) {
-      $grants['domain_id'][0] = 0;
-      unset($grants['domain_id'][-1]);
-    }
     $check = TRUE;
   }
   // Apply strict rules? These are harsher than membership and get applied last.
@@ -127,11 +60,8 @@ function domain_views_access($domains, $strict = TRUE, $member = FALSE, $account
   elseif (!$check) {
     $grants['domain_id'] = array($_domain['domain_id']);
   }
-  // Otherwise, convert and check.
+  // Otherwise, check the granted domains against the view's domains.
   foreach ($grants['domain_id'] as $grant) {
-    if ($grant == 0) {
-      $grant = -1;
-    }
     if (in_array($grant, $domains)) {
       return TRUE;
     }
@@ -217,7 +147,6 @@ function domain_views_autoload_info() {
   return array(
     'domain_views_handler_argument_domain_access_gid' => 'includes/domain_views_handler_argument_domain_access_gid.inc',
     'domain_views_handler_field_domain_access_current_all' => 'includes/domain_views_handler_field_domain_access_current_all.inc',
-    'domain_views_handler_field_domain_access_sitename' => 'includes/domain_views_handler_field_domain_access_sitename.inc',
     'domain_views_handler_field_domain_id' => 'includes/domain_views_handler_field_domain_id.inc',
     'domain_views_handler_field_domain_sitename' => 'includes/domain_views_handler_field_domain_sitename.inc',
     'domain_views_handler_field_domain_subdomain' => 'includes/domain_views_handler_field_domain_subdomain.inc',

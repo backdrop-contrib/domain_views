@@ -17,9 +17,7 @@ class domain_views_handler_filter_domain_access_gid extends views_handler_filter
       $domain_options = array('***CURRENT_DOMAIN***' => t('Current Domain'));
       $domains = domain_domains();
       foreach ($domains as $domain) {
-        // Since we cannot use 0 in a checkbox, use a token.
-        ($domain['domain_id'] == 0) ? $key = '***PRIMARY_DOMAIN***' : $key = $domain['domain_id'];
-        $domain_options[$key] = $domain['sitename'];
+        $domain_options[$domain['domain_id']] = $domain['sitename'];
       }
       $this->value_options = $domain_options;
     }

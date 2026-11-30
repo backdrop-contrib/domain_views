@@ -1,13 +1,15 @@
 <?php
 
-
 /**
  * @file
- *  Domain Views plugin that restricts View display based on the current domain.
- *  This plugin respects hook_domaingrants().
+ * Domain Views plugin that restricts View display based on the current domain.
+ */
 
- /**
- * Access plugin that provides permission-based access control.
+/**
+ * Access plugin that limits a display to selected domains.
+ *
+ * Optional strict and membership rules use the node grants from Domain Access,
+ * as altered by hook_node_grants_alter().
  */
 class domain_views_plugin_access extends views_plugin_access {
   function access($account) {
@@ -25,11 +27,7 @@ class domain_views_plugin_access extends views_plugin_access {
   function option_definition() {
     $options = parent::option_definition();
 
-    // Handle 7.x.2 and 7.x.3.
     $default = domain_default_id();
-    if ($default == 0) {
-      $default = -1;
-    }
     $options['domains'] = array('default' => array($default => $default));
     $options['domain_strict'] = array('default' => FALSE);
     $options['domain_member'] = array('default' => FALSE);
@@ -42,10 +40,6 @@ class domain_views_plugin_access extends views_plugin_access {
     $options = array();
     $format = domain_select_format();
     foreach ($domains as $domain) {
-      // Checkboxes cannot handles zeros.
-      if ($domain['domain_id'] == 0) {
-        $domain['domain_id'] = -1;
-      }
       // The domain must be valid.
       if ($domain['valid'] || user_access('access inactive domains')) {
         // Filter checkboxes but not select lists.

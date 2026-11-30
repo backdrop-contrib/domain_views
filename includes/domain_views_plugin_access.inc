@@ -16,8 +16,15 @@ class domain_views_plugin_access extends views_plugin_access {
     return domain_views_access(array_filter($this->options['domains']), $this->options['domain_strict'], $this->options['domain_member'], $account);
   }
 
+  /**
+   * Overrides views_plugin_access::get_access_callback().
+   *
+   * Page displays treat integer arguments as positions in the path and
+   * replace them with that part of the path, so the options are passed as
+   * booleans.
+   */
   function get_access_callback() {
-    return array('domain_views_access', array(array_filter($this->options['domains']), $this->options['domain_strict'], $this->options['domain_member']));
+    return array('domain_views_access', array(array_filter($this->options['domains']), (bool) $this->options['domain_strict'], (bool) $this->options['domain_member']));
   }
 
   function summary_title() {
@@ -27,8 +34,10 @@ class domain_views_plugin_access extends views_plugin_access {
   function option_definition() {
     $options = parent::option_definition();
 
-    $default = domain_default_id();
-    $options['domains'] = array('default' => array($default => $default));
+    // Views merges saved array options into their defaults. A select list
+    // saves only the selected domains, so a default domain here would always
+    // be added back. The options form preselects the default domain instead.
+    $options['domains'] = array('default' => array());
     $options['domain_strict'] = array('default' => FALSE);
     $options['domain_member'] = array('default' => FALSE);
 
@@ -51,7 +60,7 @@ class domain_views_plugin_access extends views_plugin_access {
       '#multiple' => TRUE,
       '#options' => $options,
       '#title' => t('Domains'),
-      '#default_value' => $this->options['domains'],
+      '#default_value' => empty($this->options['domains']) ? array(domain_default_id()) : $this->options['domains'],
       '#description' => t('This display will only be available on the selected domains. Note that users with "access all views" can see any view, regardless of other permissions.'),
     );
     if ($format) {

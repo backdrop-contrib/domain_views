@@ -169,11 +169,50 @@ function domain_views_get_grants($account = NULL) {
 }
 
 /**
+ * Builds the "available on the current domain" condition for a Views handler.
+ *
+ * Content is available on a domain when it is assigned to that domain or sent
+ * to all affiliates. ({domain_access} stores unpublished content under the
+ * 'domain_id' realm too.) The check is a subquery on {domain_access} rather
+ * than a join: the join only includes per-domain rows, and it lists content
+ * once for each domain it is on.
+ *
+ * @param views_handler $handler
+ *   The filter or field handler.
+ *
+ * @return array|null
+ *   An array with the SQL snippet and its placeholder arguments, or NULL when
+ *   the handler's base table (or relationship) isn't node or node_revision.
+ */
+function domain_views_available_condition(views_handler $handler) {
+  if (empty($handler->relationship)) {
+    $alias = $handler->query->base_table;
+    $base_table = $handler->query->base_table;
+  }
+  else {
+    $alias = $handler->relationship;
+    $base_table = $handler->query->relationships[$alias]['base'];
+  }
+  if (!in_array($base_table, array('node', 'node_revision'))) {
+    return NULL;
+  }
+  $domain = domain_get_domain();
+  $placeholder = $handler->placeholder();
+  $snippet = "EXISTS (SELECT 1 FROM {domain_access} domain_views_da"
+    . " WHERE domain_views_da.nid = $alias.nid"
+    . " AND ((domain_views_da.realm = 'domain_id' AND domain_views_da.gid = $placeholder)"
+    . " OR domain_views_da.realm = 'domain_site'))";
+  $args = array($placeholder => isset($domain['domain_id']) ? $domain['domain_id'] : 0);
+  return array($snippet, $args);
+}
+
+/**
  * Implements hook_autoload_info().
  */
 function domain_views_autoload_info() {
   return array(
     'domain_views_handler_argument_domain_access_gid' => 'includes/domain_views_handler_argument_domain_access_gid.inc',
+    'domain_views_handler_field_domain_access_current_all' => 'includes/domain_views_handler_field_domain_access_current_all.inc',
     'domain_views_handler_field_domain_access_sitename' => 'includes/domain_views_handler_field_domain_access_sitename.inc',
     'domain_views_handler_field_domain_id' => 'includes/domain_views_handler_field_domain_id.inc',
     'domain_views_handler_field_domain_sitename' => 'includes/domain_views_handler_field_domain_sitename.inc',

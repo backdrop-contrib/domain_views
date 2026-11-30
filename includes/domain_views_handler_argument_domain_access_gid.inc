@@ -24,11 +24,13 @@ class domain_views_handler_argument_domain_access_gid extends views_handler_argu
     return $this->get_domain_id($this->argument);
   }
 
+  /**
+   * Overrides views_handler_argument::summary_name().
+   *
+   * The summary link text is the site name. The link itself uses the domain
+   * ID, from views_handler_argument::summary_argument().
+   */
   function summary_name($data) {
-    return $this->get_domain_id($data->{$this->name_alias});
-  }
-
-  function summary_argument($data) {
     return $this->get_domain_id($data->{$this->name_alias});
   }
 
@@ -43,11 +45,20 @@ class domain_views_handler_argument_domain_access_gid extends views_handler_argu
     }
   }
 
+  /**
+   * Returns the site name of a domain, safe for output.
+   *
+   * @param int $domain_id
+   *   The domain ID.
+   *
+   * @return string
+   *   The escaped site name, or "Unknown domain".
+   */
   function get_domain_id($domain_id) {
     $domains = domain_domains();
     foreach ($domains as $domain) {
       $domain_options[$domain['domain_id']] = $domain['sitename'];
     }
-    return isset($domain_options[$domain_id]) ? $domain_options[$domain_id] : t('Unknown domain');
+    return isset($domain_options[$domain_id]) ? check_plain($domain_options[$domain_id]) : t('Unknown domain');
   }
 }

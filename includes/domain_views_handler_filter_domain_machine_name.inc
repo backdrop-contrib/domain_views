@@ -17,7 +17,7 @@ class domain_views_handler_filter_domain_machine_name extends views_handler_filt
       $domain_options = array('***CURRENT_DOMAIN_MACHINE_NAME***' => t('Current Domain'));
       $domains = domain_domains();
       foreach ($domains as $domain) {
-        $domain_options[$domain['machine_name']] = check_plain($domain['sitename']);
+        $domain_options[$domain['machine_name']] = $domain['sitename'];
       }
       $this->value_options = $domain_options;
     }

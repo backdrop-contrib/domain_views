@@ -573,6 +573,28 @@ class DomainViewsAvailableTestCase extends DomainViewsTestCase {
   }
 
   /**
+   * Tests the filter with the options the Views UI saves.
+   *
+   * Views saved through the UI store 'relationship' => 'none' when there is no
+   * relationship (issue #21).
+   */
+  public function testFilterUiOptions() {
+    $display_options = $this->domainViewsAvailableFilter('1');
+    $display_options['filters']['current_all'] += array(
+      'relationship' => 'none',
+      'group' => 1,
+      'operator' => '=',
+      'exposed' => FALSE,
+      'expose' => array('operator' => FALSE, 'label' => ''),
+    );
+    $this->assertEqual($this->domainViewsAvailableResults($display_options), array('both', 'default', 'one_all', 'unpublished'), 'With no relationship saved as "none", "Yes" lists only content available on the default domain.');
+    $GLOBALS['_domain'] = $this->domains['one'];
+    $yes = $this->domainViewsAvailableResults($display_options);
+    $GLOBALS['_domain'] = domain_default(TRUE);
+    $this->assertEqual($yes, array('both', 'one', 'one_all'), 'With no relationship saved as "none", "Yes" lists only content available on another domain.');
+  }
+
+  /**
    * Tests the field on the default domain.
    */
   public function testField() {
@@ -640,6 +662,97 @@ class DomainViewsArgumentTestCase extends DomainViewsTestCase {
     $this->backdropGet('domain-views-argument/' . $one_id);
     $this->assertText('Content on one', 'The domain ID shows the content on that domain.');
     $this->assertNoRaw('<em>Two</em>', 'No markup from the site name in the page title.');
+  }
+
+}
+
+/**
+ * Tests the update that lists views using "Available on current domain".
+ */
+class DomainViewsUpdateTestCase extends DomainViewsTestCase {
+
+  /**
+   * Tests the message of domain_views_update_1100().
+   */
+  public function testUpdate1100Message() {
+    module_load_install('domain_views');
+    $this->assertNull(domain_views_update_1100(), 'No message when no view uses the filter or field.');
+
+    // A view with the filter on an overridden page display only.
+    $view = $this->domainViewsNewView('domain_views_update_filter', array());
+    $page = $view->new_display('page', 'Page', 'page');
+    $page->display->display_options['path'] = 'domain-views-update-filter';
+    $page->display->display_options['defaults']['filters'] = FALSE;
+    $page->display->display_options['filters']['current_all'] = array(
+      'id' => 'current_all',
+      'table' => 'domain_access',
+      'field' => 'current_all',
+      'relationship' => 'none',
+      'value' => '1',
+    );
+    $view->save();
+    // A view with the field.
+    $view = $this->domainViewsNewView('domain_views_update_field', array(
+      'fields' => array(
+        'current_all' => array(
+          'id' => 'current_all',
+          'table' => 'domain_access',
+          'field' => 'current_all',
+        ),
+      ),
+    ));
+    $view->save();
+    // A view with neither.
+    $view = $this->domainViewsNewView('domain_views_update_none', array());
+    $view->save();
+
+    $message = (string) domain_views_update_1100();
+    $this->assertTrue(strpos($message, '(domain_views_update_filter)') !== FALSE, 'The message lists the view with the filter on a page display.');
+    $this->assertTrue(strpos($message, '(domain_views_update_field)') !== FALSE, 'The message lists the view with the field.');
+    $this->assertTrue(strpos($message, 'domain_views_update_none') === FALSE, 'The message leaves out the view that uses neither.');
+  }
+
+  /**
+   * Tests the notice shown on admin pages after domain_views_update_1100().
+   */
+  public function testUpdate1100Notice() {
+    $view = $this->domainViewsNewView('domain_views_notice', array(
+      'filters' => array(
+        'current_all' => array(
+          'id' => 'current_all',
+          'table' => 'domain_access',
+          'field' => 'current_all',
+          'value' => '1',
+        ),
+      ),
+    ));
+    $view->human_name = 'Notice test view';
+    $view->save();
+    module_load_install('domain_views');
+    domain_views_update_1100();
+    $this->assertEqual(state_get('domain_views_available_notice'), array('domain_views_notice' => 'Notice test view'), 'The update saves the views for the notice.');
+
+    $text = 'Domain Views update: the "Available on current domain" filter';
+    $editor = $this->backdropCreateUser(array('access administration pages'));
+    $this->backdropLogin($editor);
+    $this->backdropGet('admin');
+    $this->assertNoText($text, 'No notice for people who cannot administer views.');
+
+    $admin = $this->backdropCreateUser(array('access administration pages', 'administer views'));
+    $this->backdropLogin($admin);
+    $this->backdropGet('node');
+    $this->assertNoText($text, 'No notice on pages outside the admin area.');
+    $this->backdropGet('admin');
+    $this->assertText($text, 'The notice shows on admin pages.');
+    $this->assertLink('Notice test view', 0, 'The notice links to the view.');
+
+    $this->backdropGet('admin/structure/views/domain-views-notice/dismiss');
+    $this->assertResponse(403, 'Dismissing needs a valid token.');
+    $this->backdropGet('admin');
+    $this->clickLink('dismiss this message');
+    $this->assertText('The Domain Views update notice has been dismissed.');
+    $this->assertNoText($text, 'The notice is gone after dismissing it.');
+    $this->assertNull(state_get('domain_views_available_notice'), 'Dismissing clears the saved views.');
   }
 
 }

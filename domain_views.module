@@ -141,6 +141,74 @@ function domain_views_available_condition(views_handler $handler) {
 }
 
 /**
+ * Implements hook_menu().
+ */
+function domain_views_menu() {
+  $items['admin/structure/views/domain-views-notice/dismiss'] = array(
+    'title' => 'Dismiss the Domain Views update notice',
+    'page callback' => 'domain_views_notice_dismiss',
+    'access arguments' => array('administer views'),
+    'type' => MENU_CALLBACK,
+  );
+  return $items;
+}
+
+/**
+ * Implements hook_init().
+ *
+ * Shows the notice saved by domain_views_update_1100() on admin pages, to
+ * people who can change views, until one of them dismisses it.
+ */
+function domain_views_init() {
+  $names = state_get('domain_views_available_notice');
+  if (empty($names) || $_SERVER['REQUEST_METHOD'] != 'GET' || !path_is_admin(current_path()) || !user_access('administer views')) {
+    return;
+  }
+  if (strpos(current_path(), 'admin/structure/views/domain-views-notice') === 0) {
+    return;
+  }
+  backdrop_set_message(domain_views_notice_message($names), 'warning', FALSE);
+}
+
+/**
+ * Builds the notice about the "Available on current domain" change.
+ *
+ * @param array $names
+ *   Human-readable view names, keyed by machine name.
+ *
+ * @return string
+ *   The message, as HTML.
+ */
+function domain_views_notice_message(array $names) {
+  $links = array();
+  foreach ($names as $name => $label) {
+    $links[] = l($label, 'admin/structure/views/view/' . $name . '/edit');
+  }
+  $dismiss = url('admin/structure/views/domain-views-notice/dismiss', array(
+    'query' => array(
+      'token' => backdrop_get_token('domain_views_notice_dismiss'),
+    ),
+  ));
+  return t('Domain Views update: the "Available on current domain" filter and field now count content sent to all affiliates as available, so these views may list more content than before: !views. To list only content assigned to the current domain, use the "Domain Access: Domain ID" filter with "Current Domain" selected. <a href="@notes">Read the release notes</a> or <a href="@dismiss">dismiss this message</a>.', array(
+    '!views' => implode(', ', $links),
+    '@notes' => 'https://github.com/backdrop-contrib/domain_views/releases',
+    '@dismiss' => $dismiss,
+  ));
+}
+
+/**
+ * Page callback: dismisses the Domain Views update notice.
+ */
+function domain_views_notice_dismiss() {
+  if (!isset($_GET['token']) || !backdrop_valid_token($_GET['token'], 'domain_views_notice_dismiss')) {
+    return MENU_ACCESS_DENIED;
+  }
+  state_del('domain_views_available_notice');
+  backdrop_set_message(t('The Domain Views update notice has been dismissed.'));
+  backdrop_goto('admin/structure/views');
+}
+
+/**
  * Implements hook_autoload_info().
  */
 function domain_views_autoload_info() {

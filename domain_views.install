@@ -1,0 +1,56 @@
+<?php
+/**
+ * @file
+ * Install and update functions for Domain Views.
+ */
+
+/**
+ * Lists views that use the "Available on current domain" filter or field.
+ *
+ * @return array
+ *   Human-readable view names, keyed by machine name, sorted by name.
+ */
+function _domain_views_views_using_available() {
+  $names = array();
+  foreach (views_get_all_views(TRUE) as $view) {
+    foreach ($view->display as $display) {
+      foreach (array('filters', 'fields') as $type) {
+        if (empty($display->display_options[$type])) {
+          continue;
+        }
+        foreach ($display->display_options[$type] as $handler) {
+          if (isset($handler['table'], $handler['field']) && $handler['table'] == 'domain_access' && $handler['field'] == 'current_all') {
+            $names[$view->name] = $view->get_human_name();
+            continue 4;
+          }
+        }
+      }
+    }
+  }
+  asort($names);
+  return $names;
+}
+
+/**
+ * Implements hook_uninstall().
+ */
+function domain_views_uninstall() {
+  state_del('domain_views_available_notice');
+}
+
+/**
+ * Check for views that use the "Available on current domain" filter or field.
+ */
+function domain_views_update_1100() {
+  $names = _domain_views_views_using_available();
+  if (empty($names)) {
+    return;
+  }
+  // Shown on admin pages until dismissed; see domain_views_init().
+  state_set('domain_views_available_notice', $names);
+  $list = array();
+  foreach ($names as $name => $label) {
+    $list[] = $label . ' (' . $name . ')';
+  }
+  return t('Domain Views: the "Available on current domain" filter and field now count content sent to all affiliates as available, as their descriptions say. Before version 1.x-1.0.0 they ignored it, so these views may list more content than before: @views. To list only content assigned to the current domain, use the "Domain Access: Domain ID" filter with "Current Domain" selected. Details are in the release notes: https://github.com/backdrop-contrib/domain_views/releases', array('@views' => implode(', ', $list)));
+}

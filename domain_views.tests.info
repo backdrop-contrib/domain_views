@@ -27,3 +27,9 @@ name = Domain Views domain ID argument
 description = Test summary links and site name escaping for the Domain ID contextual filter.
 group = Domain Views
 file = tests/domain_views.test
+
+[DomainViewsUpdateTestCase]
+name = Domain Views update messages
+description = Test the update that lists views using the "Available on current domain" filter or field.
+group = Domain Views
+file = tests/domain_views.test
